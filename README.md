@@ -66,13 +66,32 @@ flowchart TD
 
 ## Engineering decisions & what I learned
 
-<!-- filled in as we build: dedup on Drive file id, code-side arithmetic validation +
-     review queue, strict-JSON extraction with null-for-absent, Google OAuth scopes,
-     binary-data handling (download -> extract), Telegram alerts on exceptions only. -->
+- **Validate in code, don't trust the model.** The LLM only *extracts*; the workflow *decides*.
+  A code step reconciles the arithmetic (`sum(line_items) + tax ≈ total`, 2% tolerance) and checks
+  required fields. Anything that fails is routed to a `review` queue — bad data never reaches the
+  system of record silently.
+- **Make the model copy, not compute.** The extraction prompt explicitly says *"do NOT recompute
+  or correct any numbers — copy them exactly as printed."* Without this, the model "helpfully"
+  fixes a wrong total and the validation can't catch it. With it, a tampered invoice (printed
+  total 900, but line items + tax = 866) is faithfully extracted and flagged.
+- **Idempotency via append-or-update on the Drive `file_id`.** Re-processing a file (trigger
+  replay, manual re-run) updates the existing sheet row instead of duplicating it — the same
+  upsert principle as a unique key in a database, applied to a spreadsheet.
+- **Strict JSON with null-for-absent.** The schema forces every field present; missing values are
+  `null`, never guessed. A parser step coerces numbers and fails closed to `review` on malformed
+  output rather than passing junk downstream.
+- **Alert on exceptions only.** Clean invoices file silently; only `review` cases ping Telegram —
+  so the human is looped in on what actually needs attention, not every document.
+- **Binary-data discipline.** Drive download → binary on the item → Extract from File reads it;
+  the text never round-trips through a fragile intermediate.
 
 ## Status
 
-🚧 In progress — see [`docs/BUILD_GUIDE.md`](docs/BUILD_GUIDE.md) for the build order.
+✅ Working end to end: Drive drop → AI extraction → arithmetic validation → Google Sheet, with an
+exception review queue + Telegram alerts. Idempotent on the Drive file id. See
+[`docs/BUILD_GUIDE.md`](docs/BUILD_GUIDE.md) for the build order and
+[`workflows/`](workflows/) for the exported workflow (reproducible via
+[`scripts/build-invoice-workflow.ps1`](scripts/build-invoice-workflow.ps1)).
 
 ---
 

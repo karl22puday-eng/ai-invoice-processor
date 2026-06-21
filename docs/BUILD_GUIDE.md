@@ -97,7 +97,9 @@ See `docs/SHEET_TEMPLATE.md` for the exact header row to paste.
    alert; a re-run of the same file → no duplicate row.
    **Built (9 nodes):** Sheet step is now **Append or Update** matching on `file_id` (idempotent —
    re-processing updates the row, never duplicates), then **IF Review → Telegram "INVOICE NEEDS
-   REVIEW" alert** (exceptions only; clean invoices stay silent). *Awaiting re-import + test.*
+   REVIEW" alert** (exceptions only; clean invoices stay silent).
+   **VERIFIED 2026-06-21:** mismatch invoice → `status=review` + Telegram alert; clean re-drop →
+   no duplicate row. Full Definition of Done met (happy path, exception, idempotency).
 6. ⬜ **Slice 3 (optional) — scanned/image receipts:** branch on mime type; for images/scanned
    PDFs call Gemini vision to OCR+extract. *Accept:* a JPG/PNG receipt extracts correctly.
 7. ⬜ **Polish:** README (pitch, architecture diagram, Drive→Sheet demo GIF), exported workflow
