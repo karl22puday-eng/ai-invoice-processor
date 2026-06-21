@@ -1,0 +1,242 @@
+{
+    "name":  "01 Invoice Processor",
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "pollTimes":  {
+                                                           "item":  [
+                                                                        {
+                                                                            "mode":  "everyMinute"
+                                                                        }
+                                                                    ]
+                                                       },
+                                         "triggerOn":  "specificFolder",
+                                         "folderToWatch":  {
+                                                               "__rl":  true,
+                                                               "value":  "1EO713lhE3-oKzpItLe68tymeKudj00EY",
+                                                               "mode":  "id"
+                                                           },
+                                         "event":  "fileCreated",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "n-trigger",
+                      "name":  "Google Drive Trigger",
+                      "type":  "n8n-nodes-base.googleDriveTrigger",
+                      "typeVersion":  1,
+                      "position":  [
+                                       240,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "download",
+                                         "fileId":  {
+                                                        "__rl":  true,
+                                                        "value":  "={{ $json.id }}",
+                                                        "mode":  "id"
+                                                    },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "n-download",
+                      "name":  "Download File",
+                      "type":  "n8n-nodes-base.googleDrive",
+                      "typeVersion":  3,
+                      "position":  [
+                                       460,
+                                       300
+                                   ],
+                      "retryOnFail":  true,
+                      "maxTries":  3,
+                      "waitBetweenTries":  2000
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "pdf",
+                                         "binaryPropertyName":  "data",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "n-extract",
+                      "name":  "Extract from File",
+                      "type":  "n8n-nodes-base.extractFromFile",
+                      "typeVersion":  1,
+                      "position":  [
+                                       680,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "mode":  "runOnceForEachItem",
+                                         "jsCode":  "// Input = Extract from File output ($json.text). Build the strict-JSON extraction prompt.\nconst s = v =\u003e (v == null ? \u0027\u0027 : String(v)).trim();\nconst text = s($json.text).slice(0, 12000);   // cap grounding size\nconst meta = $(\u0027Google Drive Trigger\u0027).item.json;\nconst systemPrompt =\n  \u0027You are an invoice/receipt data extraction engine. Extract ONLY fields present in the \u0027 +\n  \u0027document; if a field is absent return null, never guess. Do NOT recompute or correct any \u0027 +\n  \u0027numbers -- copy every amount exactly as printed (this lets downstream validation catch errors). \u0027 +\n  \u0027Return STRICT JSON only (no prose, no markdown) with exactly these keys: \u0027 +\n  \u0027{\"vendor\":string|null,\"invoice_number\":string|null,\"invoice_date\":\"YYYY-MM-DD\"|null,\u0027 +\n  \u0027\"due_date\":\"YYYY-MM-DD\"|null,\"currency\":string|null,\"subtotal\":number|null,\"tax\":number|null,\u0027 +\n  \u0027\"total\":number|null,\"line_items\":[{\"description\":string,\"qty\":number|null,\u0027 +\n  \u0027\"unit_price\":number|null,\"amount\":number|null}]}.\u0027;\nconst userPrompt = \u0027INVOICE TEXT:\\n\u0027 + text;\nreturn { systemPrompt, userPrompt, file_name: s(meta.name), file_id: s(meta.id) };"
+                                     },
+                      "id":  "n-prep",
+                      "name":  "Prep Extract",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       900,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "method":  "POST",
+                                         "url":  "https://api.groq.com/openai/v1/chat/completions",
+                                         "authentication":  "genericCredentialType",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "sendBody":  true,
+                                         "specifyBody":  "json",
+                                         "jsonBody":  "={{ JSON.stringify({ model: \"llama-3.3-70b-versatile\", temperature: 0, response_format: { type: \"json_object\" }, messages: [ { role: \"system\", content: $json.systemPrompt }, { role: \"user\", content: $json.userPrompt } ] }) }}",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "n-groq",
+                      "name":  "Groq Extract",
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.2,
+                      "position":  [
+                                       1120,
+                                       300
+                                   ],
+                      "retryOnFail":  true,
+                      "maxTries":  3,
+                      "waitBetweenTries":  2000
+                  },
+                  {
+                      "parameters":  {
+                                         "mode":  "runOnceForEachItem",
+                                         "jsCode":  "const prep = $(\u0027Prep Extract\u0027).item.json;\nconst s = v =\u003e (v == null ? \u0027\u0027 : String(v)).trim();\nconst num = v =\u003e { const n = parseFloat(String(v == null ? \u0027\u0027 : v).replace(/[^0-9.\\-]/g, \u0027\u0027)); return isFinite(n) ? n : null; };\nlet ai = null;\ntry { ai = JSON.parse($json.choices[0].message.content); } catch (e) { ai = null; }\nconst issues = [];\nif (!ai) { issues.push(\u0027extraction JSON parse failed\u0027); ai = {}; }\nconst vendor = s(ai.vendor);\nconst total = num(ai.total), subtotal = num(ai.subtotal), tax = num(ai.tax);\nconst items = Array.isArray(ai.line_items) ? ai.line_items : [];\nconst sumLines = items.reduce((a, li) =\u003e a + (num(li \u0026\u0026 li.amount) || 0), 0);\nif (!vendor) issues.push(\u0027missing vendor\u0027);\nif (total == null) issues.push(\u0027missing or invalid total\u0027);\nif (!s(ai.invoice_date)) issues.push(\u0027missing invoice_date\u0027);\nif (total != null) {\n  const calc = sumLines + (tax || 0);\n  if (Math.abs(calc - total) \u003e 0.02 * Math.abs(total))\n    issues.push(\u0027total mismatch: lines+tax=\u0027 + calc.toFixed(2) + \u0027 vs total=\u0027 + total.toFixed(2));\n}\nconst status = issues.length ? \u0027review\u0027 : \u0027ok\u0027;\nreturn {\n  processed_at: new Date().toISOString(),\n  file_name: prep.file_name,\n  file_id: prep.file_id,\n  vendor: vendor,\n  invoice_number: s(ai.invoice_number),\n  invoice_date: s(ai.invoice_date),\n  due_date: s(ai.due_date),\n  currency: s(ai.currency),\n  subtotal: subtotal,\n  tax: tax,\n  total: total,\n  line_items: JSON.stringify(items),\n  status: status,\n  issues: issues.join(\u0027; \u0027),\n  model: \u0027llama-3.3-70b-versatile\u0027\n};"
+                                     },
+                      "id":  "n-parse",
+                      "name":  "Parse and Validate",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1340,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "append",
+                                         "documentId":  {
+                                                            "__rl":  true,
+                                                            "value":  "1Jno1JLlyaj1BrIsbv09Tc8U35kyLNJl5dKZjn3vOZiQ",
+                                                            "mode":  "id"
+                                                        },
+                                         "sheetName":  {
+                                                           "__rl":  true,
+                                                           "value":  "gid=0",
+                                                           "mode":  "list",
+                                                           "cachedResultName":  "Invoices"
+                                                       },
+                                         "columns":  {
+                                                         "mappingMode":  "autoMapInputData",
+                                                         "value":  {
+
+                                                                   },
+                                                         "matchingColumns":  [
+
+                                                                             ],
+                                                         "schema":  [
+
+                                                                    ]
+                                                     },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "id":  "n-sheet",
+                      "name":  "Append to Sheet",
+                      "type":  "n8n-nodes-base.googleSheets",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       1560,
+                                       300
+                                   ],
+                      "retryOnFail":  true,
+                      "maxTries":  3,
+                      "waitBetweenTries":  2000
+                  }
+              ],
+    "connections":  {
+                        "Google Drive Trigger":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Download File",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "Download File":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Extract from File",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "Extract from File":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Prep Extract",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "Prep Extract":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Groq Extract",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Groq Extract":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Parse and Validate",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Parse and Validate":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Append to Sheet",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               }
+                    },
+    "active":  false,
+    "settings":  {
+                     "executionOrder":  "v1"
+                 }
+}
