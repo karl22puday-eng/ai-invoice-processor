@@ -71,6 +71,15 @@ return {
 # ---------- expression bodies ----------
 $groqBody = '={{ JSON.stringify({ model: "llama-3.3-70b-versatile", temperature: 0, response_format: { type: "json_object" }, messages: [ { role: "system", content: $json.systemPrompt }, { role: "user", content: $json.userPrompt } ] }) }}'
 
+# Telegram review alert (plain text; pulls from Parse and Validate via paired item)
+$tgText = @'
+=INVOICE NEEDS REVIEW
+File: {{ $('Parse and Validate').item.json.file_name }}
+Vendor: {{ $('Parse and Validate').item.json.vendor || 'n/a' }}
+Total: {{ $('Parse and Validate').item.json.currency }} {{ $('Parse and Validate').item.json.total }}
+Issues: {{ $('Parse and Validate').item.json.issues }}
+'@
+
 # ---------- nodes ----------
 $nodes = @(
   [ordered]@{ parameters=[ordered]@{
@@ -101,13 +110,25 @@ $nodes = @(
   [ordered]@{ parameters=[ordered]@{ mode='runOnceForEachItem'; jsCode=$jsParse };
     id='n-parse'; name='Parse and Validate'; type='n8n-nodes-base.code'; typeVersion=2; position=@(1340,300) },
 
-  [ordered]@{ parameters=[ordered]@{ operation='append';
+  [ordered]@{ parameters=[ordered]@{ operation='appendOrUpdate';
         documentId=[ordered]@{ __rl=$true; value=$SHEET; mode='id' };
         sheetName=[ordered]@{ __rl=$true; value='gid=0'; mode='list'; cachedResultName='Invoices' };
-        columns=[ordered]@{ mappingMode='autoMapInputData'; value=@{}; matchingColumns=@(); schema=@() };
+        columns=[ordered]@{ mappingMode='autoMapInputData'; value=@{}; matchingColumns=@('file_id'); schema=@() };
         options=@{} };
-    id='n-sheet'; name='Append to Sheet'; type='n8n-nodes-base.googleSheets'; typeVersion=4.5; position=@(1560,300);
-    retryOnFail=$true; maxTries=3; waitBetweenTries=2000 }
+    id='n-sheet'; name='Append or Update Sheet'; type='n8n-nodes-base.googleSheets'; typeVersion=4.5; position=@(1560,300);
+    retryOnFail=$true; maxTries=3; waitBetweenTries=2000 },
+
+  # ----- Slice 2: exception alert on review -----
+  [ordered]@{ parameters=[ordered]@{ conditions=[ordered]@{
+        options=[ordered]@{ caseSensitive=$true; leftValue=''; typeValidation='loose' };
+        conditions=@( [ordered]@{ id='cond-review'; leftValue='={{ $(''Parse and Validate'').item.json.status }}'; rightValue='review';
+          operator=[ordered]@{ type='string'; operation='equals' } } );
+        combinator='and' } };
+    id='n-ifreview'; name='IF Review'; type='n8n-nodes-base.if'; typeVersion=2; position=@(1780,300) },
+
+  [ordered]@{ parameters=[ordered]@{ resource='message'; operation='sendMessage'; chatId='7237369464'; text=$tgText; additionalFields=@{} };
+    id='n-telegram'; name='Review Alert'; type='n8n-nodes-base.telegram'; typeVersion=1.2; position=@(2000,200);
+    retryOnFail=$true; maxTries=2; waitBetweenTries=1500 }
 )
 
 # ---------- connections ----------
@@ -118,7 +139,13 @@ $connections = [ordered]@{
   'Extract from File'    = One 'Prep Extract'
   'Prep Extract'         = One 'Groq Extract'
   'Groq Extract'         = One 'Parse and Validate'
-  'Parse and Validate'   = One 'Append to Sheet'
+  'Parse and Validate'   = One 'Append or Update Sheet'
+  # Slice 2: file the row (idempotent upsert on file_id), then alert only if it needs review.
+  'Append or Update Sheet' = One 'IF Review'
+  'IF Review'            = @{ main = @(
+                              (,([ordered]@{ node='Review Alert'; type='main'; index=0 })),
+                              @()
+                            ) }
 }
 
 $workflow = [ordered]@{

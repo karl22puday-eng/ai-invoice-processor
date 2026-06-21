@@ -85,13 +85,19 @@ See `docs/SHEET_TEMPLATE.md` for the exact header row to paste.
    *Accept:* n8n can list the folder and read/write the sheet.
 3. ⬜ **Config / `.env`** — record the Drive folder id + Sheet id; reuse Groq/Gemini/Telegram keys.
    *Accept:* values captured; a manual Sheets append from n8n works.
-4. ⬜ **Slice 1 — the extractor (happy path):** Drive Trigger → Download → Extract from File →
+4. ⏳ **Slice 1 — the extractor (happy path):** Drive Trigger → Download → Extract from File →
    Groq strict-JSON extraction → Validate → append row to Sheet. *Accept:* a real sample invoice
    produces one correct row, `status=ok`, fields + math right.
-5. ⬜ **Slice 2 — validation routing + idempotency + alerts:** math/required-field checks set
+   **Built** (`workflows/01_invoice_processor.json`, 7 nodes; brain pre-verified live on both
+   samples). Slice 1's Parse node already sets `status` ok/review, so the validation logic ships
+   here; Slice 2 adds dedup + the Telegram alert. *Awaiting in-n8n import + test.*
+5. ⏳ **Slice 2 — validation routing + idempotency + alerts:** math/required-field checks set
    `status=review` + `issues`; Telegram alert on review; dedup on `file_id` so re-processing a
    file doesn't duplicate a row. *Accept:* a tampered invoice (totals don't add up) → `review` +
    alert; a re-run of the same file → no duplicate row.
+   **Built (9 nodes):** Sheet step is now **Append or Update** matching on `file_id` (idempotent —
+   re-processing updates the row, never duplicates), then **IF Review → Telegram "INVOICE NEEDS
+   REVIEW" alert** (exceptions only; clean invoices stay silent). *Awaiting re-import + test.*
 6. ⬜ **Slice 3 (optional) — scanned/image receipts:** branch on mime type; for images/scanned
    PDFs call Gemini vision to OCR+extract. *Accept:* a JPG/PNG receipt extracts correctly.
 7. ⬜ **Polish:** README (pitch, architecture diagram, Drive→Sheet demo GIF), exported workflow

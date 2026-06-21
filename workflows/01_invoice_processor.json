@@ -126,7 +126,7 @@
                   },
                   {
                       "parameters":  {
-                                         "operation":  "append",
+                                         "operation":  "appendOrUpdate",
                                          "documentId":  {
                                                             "__rl":  true,
                                                             "value":  "1Jno1JLlyaj1BrIsbv09Tc8U35kyLNJl5dKZjn3vOZiQ",
@@ -144,7 +144,7 @@
 
                                                                    },
                                                          "matchingColumns":  [
-
+                                                                                 "file_id"
                                                                              ],
                                                          "schema":  [
 
@@ -155,7 +155,7 @@
                                                      }
                                      },
                       "id":  "n-sheet",
-                      "name":  "Append to Sheet",
+                      "name":  "Append or Update Sheet",
                       "type":  "n8n-nodes-base.googleSheets",
                       "typeVersion":  4.5,
                       "position":  [
@@ -165,6 +165,59 @@
                       "retryOnFail":  true,
                       "maxTries":  3,
                       "waitBetweenTries":  2000
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose"
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "cond-review",
+                                                                                   "leftValue":  "={{ $(\u0027Parse and Validate\u0027).item.json.status }}",
+                                                                                   "rightValue":  "review",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        }
+                                     },
+                      "id":  "n-ifreview",
+                      "name":  "IF Review",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1780,
+                                       300
+                                   ]
+                  },
+                  {
+                      "parameters":  {
+                                         "resource":  "message",
+                                         "operation":  "sendMessage",
+                                         "chatId":  "7237369464",
+                                         "text":  "=INVOICE NEEDS REVIEW\nFile: {{ $(\u0027Parse and Validate\u0027).item.json.file_name }}\nVendor: {{ $(\u0027Parse and Validate\u0027).item.json.vendor || \u0027n/a\u0027 }}\nTotal: {{ $(\u0027Parse and Validate\u0027).item.json.currency }} {{ $(\u0027Parse and Validate\u0027).item.json.total }}\nIssues: {{ $(\u0027Parse and Validate\u0027).item.json.issues }}",
+                                         "additionalFields":  {
+
+                                                              }
+                                     },
+                      "id":  "n-telegram",
+                      "name":  "Review Alert",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2000,
+                                       200
+                                   ],
+                      "retryOnFail":  true,
+                      "maxTries":  2,
+                      "waitBetweenTries":  1500
                   }
               ],
     "connections":  {
@@ -227,13 +280,38 @@
                                                    "main":  [
                                                                 [
                                                                     {
-                                                                        "node":  "Append to Sheet",
+                                                                        "node":  "Append or Update Sheet",
                                                                         "type":  "main",
                                                                         "index":  0
                                                                     }
                                                                 ]
                                                             ]
-                                               }
+                                               },
+                        "Append or Update Sheet":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "IF Review",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "IF Review":  {
+                                          "main":  [
+                                                       [
+                                                           {
+                                                               "node":  "Review Alert",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ],
+                                                       [
+
+                                                       ]
+                                                   ]
+                                      }
                     },
     "active":  false,
     "settings":  {
