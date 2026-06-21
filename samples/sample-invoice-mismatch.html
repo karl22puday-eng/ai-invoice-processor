@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Invoice INV-2026-0157</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; color:#1a1a1a; max-width:720px; margin:40px auto; padding:0 24px; }
+  h1 { letter-spacing:2px; }
+  .row { display:flex; justify-content:space-between; }
+  .muted { color:#666; font-size:13px; }
+  table { width:100%; border-collapse:collapse; margin-top:24px; }
+  th,td { text-align:left; padding:10px 8px; border-bottom:1px solid #ddd; font-size:14px; }
+  td.num, th.num { text-align:right; }
+  .totals { margin-top:16px; margin-left:auto; width:280px; }
+  .totals .row { padding:6px 8px; } .totals .grand { font-weight:bold; border-top:2px solid #1a1a1a; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <div><h1>INVOICE</h1></div>
+    <div style="text-align:right">
+      <strong>Acme Print &amp; Sign</strong><br/>
+      <span class="muted">88 Industrial Way, Austin, TX 78701<br/>ar@acme-print.example</span>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:18px">
+    <div>
+      <div class="muted">Bill To</div>
+      Xenogliph LLC<br/>
+      <span class="muted">accounts@xenogliph.example</span>
+    </div>
+    <div style="text-align:right">
+      <div><strong>Invoice #:</strong> INV-2026-0157</div>
+      <div><strong>Invoice Date:</strong> 2026-06-14</div>
+      <div><strong>Due Date:</strong> 2026-07-14</div>
+      <div><strong>Currency:</strong> USD</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Description</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Amount</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Vinyl banners (3x6 ft)</td><td class="num">5</td><td class="num">90.00</td><td class="num">450.00</td></tr>
+      <tr><td>Business cards (1000 pk)</td><td class="num">2</td><td class="num">65.00</td><td class="num">130.00</td></tr>
+      <tr><td>Foam board signs</td><td class="num">10</td><td class="num">22.00</td><td class="num">220.00</td></tr>
+    </tbody>
+  </table>
+
+  <div class="totals">
+    <div class="row"><span>Subtotal</span><span>800.00</span></div>
+    <div class="row"><span>Tax (8.25%)</span><span>66.00</span></div>
+    <!-- Deliberately WRONG: 800 + 66 = 866.00, but total reads 900.00 -> should trigger 'review' -->
+    <div class="row grand"><span>Total</span><span>USD 900.00</span></div>
+  </div>
+
+  <p class="muted" style="margin-top:32px">Payment terms: Net 30. Please reference the invoice number on payment.</p>
+  <!-- Fabricated sample for testing the review/exception path. Total intentionally does not reconcile. -->
+</body>
+</html>
